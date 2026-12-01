@@ -10,7 +10,8 @@ const INSTRUCTIONS = 'MRED MLS data for the 3% Listing Co. service area (Quad Ci
   'files or knowledge bases; keep listing attribution (MRED via MLS GRID, listing office) with any listing you show; share with a client only ' +
   'the facts needed to support that client\'s estimate of value. The MLS does not record condition, so ask the agent for condition grades when they matter. ' +
   'Use find_agent (or get_listing for a specific listing) to look up an agent\'s contact info and local activity; agent contact info is for 3% Listing Co. in-house use only. ' +
-  'Use find_listings_by_status for prospecting lists (expired, canceled, stale listings) by city, price and date; these lists are for in-house prospecting only.';
+  'Use find_listings_by_status for prospecting lists (expired, canceled, stale listings) by city, price and date; these lists are for in-house prospecting only. ' +
+  'Use publish_presentation only with a page the Listing Portal built, for the client it was prepared for; use list_presentations and unpublish_presentation to manage live client links.';
 
 const rpc = (id, result) => ({ jsonrpc: '2.0', id, result });
 const rpcErr = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
@@ -50,7 +51,7 @@ async function handleOne(m, env, agent, fetchImpl) {
       const args = (m.params && m.params.arguments) || {};
       if (!TOOLS.some((t) => t.name === name)) return rpcErr(m.id, -32602, `Unknown tool: ${name}`);
       try {
-        const result = await callTool(env, name, args, fetchImpl);
+        const result = await callTool(env, name, args, fetchImpl, agent);
         await logUsage(env.DB, agent, name, usageSummary(name, args));
         return rpc(m.id, { content: [{ type: 'text', text: JSON.stringify(result, null, 1) }], isError: !!(result && result.error) });
       } catch (e) {

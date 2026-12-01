@@ -11,6 +11,8 @@ import { runGeocode } from './geocode.js';
 import { saveSyncState } from './db.js';
 
 export const GEOCODE_CRON = '5,20,35,50 * * * *';
+export const CLEANUP_CRON = '41 8 * * *';
+import { cleanupPresentations } from './publish.js';
 import { callTool, TOOLS, usageSummary } from './tools.js';
 import { ensureSchema, logUsage } from './db.js';
 
@@ -47,7 +49,7 @@ export default {
       const name = url.pathname.slice('/api/tools/'.length);
       if (!TOOLS.some((t) => t.name === name)) return json({ error: 'Unknown tool' }, 404);
       const args = await request.json().catch(() => ({}));
-      const result = await callTool(env, name, args);
+      const result = await callTool(env, name, args, undefined, agent);
       await logUsage(env.DB, agent, name, usageSummary(name, args));
       return json(result, result && result.error ? 400 : 200);
     }
@@ -60,7 +62,13 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    if (event.cron === GEOCODE_CRON) {
+    if (event.cron === CLEANUP_CRON) {
+      ctx.waitUntil((async () => {
+        await ensureSchema(env.DB);
+        const r = await cleanupPresentations(env);
+        await logUsage(env.DB, 'system', 'presentation_cleanup', JSON.stringify(r));
+      })());
+    } else if (event.cron === GEOCODE_CRON) {
       ctx.waitUntil((async () => {
         await ensureSchema(env.DB);
         const r = await runGeocode(env);

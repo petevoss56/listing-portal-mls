@@ -20,6 +20,9 @@ Keeps a private copy of MRED listings for the Quad Cities (from MLS Grid) and le
 | `search_listings_by_address` | Past and current MLS records for an address |
 | `find_agent` | Agent contact info (email, phones, office) by name, MLS ID or office, plus their last-12-month activity in the service area. In-house use only. |
 | `find_listings_by_status` | Prospecting lists: listings in chosen cities or ZIP codes by status (expired, canceled, withdrawn, stale actives, ...), filtered by price, the date the listing reached its status, days on market and price cuts. Expired/canceled listings whose address has since been relisted or sold are left out. 25 per page, up to `STATUS_SEARCH_MAX_TOTAL` per search. In-house use only. |
+| `publish_presentation` | Puts a client listing presentation built in the Listing Portal on the client-link site (`present.listforthree.com`) and returns its link. Publishing the same file name again updates it. |
+| `unpublish_presentation` | Takes a client presentation off the site. Only the agent who published it, or an admin (broker), can. |
+| `list_presentations` | Your live client presentations with links and removal dates (`all=true` shows every agent's, admins only) |
 | `sync_status` | How current the data is, record counts, recent usage |
 
 The Listing Portal can call the same tools at `POST /api/tools/<tool name>` with the same key.
@@ -45,6 +48,19 @@ You'll need: your MLS Grid access token, a Cloudflare account, and about 30 minu
 
 **Adding an agent later:** add `name:key` to `CONNECTOR_KEYS` and give the agent their key. **Removing one:** delete their entry. On a Claude Team plan, the Owner adds the connector once for everyone.
 
+## Client presentation publishing (one-time setup)
+
+Agents click **Publish** in the Listing Portal; the Worker commits the page to the presentations repo with one GitHub token, so agents never need GitHub accounts. Every publish and removal is in the usage log under the agent's key name, and pages are removed automatically after `PRESENTATIONS_MAX_DAYS`.
+
+1. In GitHub, go to **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+   - Name: `listing-portal-mls publishing`. Expiration: 1 year (set a reminder to renew it).
+   - Repository access: **Only select repositories** → `listforthree-presentations`.
+   - Permissions → Repository permissions → **Contents: Read and write**. Leave everything else at No access.
+2. In Cloudflare, open this Worker → **Settings → Variables and Secrets → Add**, type **Secret**, name `GITHUB_TOKEN`, and paste the token. Don't paste it in chat.
+3. Test: ask Claude to "list my published presentations". An empty list (not a setup error) means it's working.
+
+When the token expires, publishing returns "GitHub rejected the publishing token"; make a new one the same way and replace the secret.
+
 ## Settings (`wrangler.toml` → `[vars]`)
 
 | Setting | Default | Meaning |
@@ -60,6 +76,9 @@ You'll need: your MLS Grid access token, a Cloudflare account, and about 30 minu
 | `SYNC_PAGE_SIZE` / `SYNC_MAX_PAGES` | `5000` / `10` | Records per request / requests per 15-minute run (at most 40 requests an hour) |
 | `INITIAL_IMPORT_MAX_PAGES` | `10` | Requests per run during the first import only. Raise to `300` while MLS Grid has granted a grace period; afterwards runs drop back to `SYNC_MAX_PAGES` automatically. |
 | `ALLOW_LARGER_REQUESTS` | `false` | Whether to retry with bigger full-record downloads if MLS Grid rejects the slim request |
+| `PRESENTATIONS_REPO` / `PRESENTATIONS_BRANCH` | `petevoss56/listforthree-presentations` / `main` | GitHub repo and branch that GitHub Pages serves the client presentations from |
+| `PRESENTATIONS_BASE_URL` | `https://present.listforthree.com` | Public address of that site; links are `<base>/<file name without .html>` |
+| `PRESENTATIONS_MAX_DAYS` | `90` | Days a presentation stays live after it was last published; a daily cleanup (8:41 UTC) removes older ones |
 
 ## Agent data
 
