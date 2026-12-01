@@ -38,7 +38,7 @@ export const TOOLS = [
         comp_grades: { type: 'object', additionalProperties: { type: 'string', enum: ['A', 'B', 'C', 'D', 'E', 'F'] }, description: 'Condition grades for specific comps, keyed by MLS number. Comps default to the subject grade.' },
         exclude_mls: { type: 'array', items: { type: 'string' }, description: 'MLS numbers to leave out' },
         include_mls: { type: 'array', items: { type: 'string' }, description: 'Sold MLS numbers to force in' },
-        months: { type: 'integer', description: 'Sold look-back in months (default 6; widens to 12 if too few sales)' },
+        months: { type: 'integer', description: 'Sold look-back in months (default 6; at each distance it extends to 12 months before widening the radius)' },
         max_radius_miles: { type: 'number', description: 'Largest search radius (default 12). The radius only grows as far as needed to find enough sales.' },
         property_kind: { type: 'string', enum: ['detached', 'attached', 'any'], description: 'Default detached' },
       }),

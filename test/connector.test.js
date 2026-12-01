@@ -582,3 +582,21 @@ test('adding counties to SERVICE_AREA triggers a one-time history download that 
   assert.equal(backfillReason(await getSyncState(env.DB), config(env)), null);
   assert.equal(backfillReason(await getSyncState(env.DB), config(env2)), 'service_area');
 });
+
+test('time before distance: older in-town sales are used before sales from farther away', async () => {
+  const env = makeEnv();
+  const base = [41.588, -90.776];
+  const at = (dLat, dLon) => ({ StateOrProvince: 'IA', CountyOrParish: 'Scott', City: 'Walcott', PostalCode: '52773', Latitude: base[0] + dLat, Longitude: base[1] + dLon });
+  const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+  const sale = (n, days, pos) => rec(Object.assign({ StreetNumber: String(n), StreetName: 'Main', StreetSuffix: 'St', StandardStatus: 'Closed', ClosePrice: 200000 + n * 100, CloseDate: daysAgo(days), AboveGradeFinishedArea: 1300, YearBuilt: 1960 }, pos));
+  const recs = [
+    sale(1, 30, at(0.001, 0.001)), sale(2, 60, at(0.002, 0.001)),            // in town, recent
+    sale(3, 250, at(0.001, 0.002)), sale(4, 280, at(0.002, 0.002)), sale(5, 300, at(0.003, 0.001)), // in town, 8–10 months old
+    ...[6, 7, 8, 9, 10].map((n) => sale(n, 40, at(0.002 * n, 0.12))),          // ~6 mi away, recent
+  ];
+  await runSync(env, { fetch: fakeMlsGrid(recs, 50).fetch, sleep: async () => {} });
+  const { data } = await callTool(env, 'run_cma', { address: '222 W James St', city: 'Walcott', state: 'IA', lat: base[0], lon: base[1], sqft_above_grade: 1300, beds: 3, baths_full: 1, year_built: 1960 });
+  assert.equal(data.search.sold_months, 12, 'looked back 12 months');
+  assert.ok(data.search.sold_radius_mi <= 1, 'stayed in town: ' + data.search.sold_radius_mi);
+  assert.ok(data.sold_comps.every((c) => c.distance_mi < 1), 'no out-of-town comps');
+});
