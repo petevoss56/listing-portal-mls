@@ -3,7 +3,7 @@
 Keeps a private copy of MRED listings for the Quad Cities (from MLS Grid) and lets Claude and the Listing Portal run CMAs on it using the 3% Listing Co. Step 1 rules.
 
 - **Hourly-ish sync** (every 15 minutes) from MLS Grid, Broker Back Office subscription, source `mred`
-- **Only the service area is stored:** Scott County IA, Rock Island County IL, Henry County IL (change `SERVICE_AREA` in `wrangler.toml`)
+- **Only the service area is stored:** Scott, Muscatine, Cedar and Clinton Counties IA; Rock Island and Henry Counties IL (change `SERVICE_AREA` in `wrangler.toml`; adding a county re-downloads the history once so its past sales are included)
 - **Only records the MLS allows for Back Office use** are used for comps (`MlgCanUse` contains `BO`)
 - **Never mixes Iowa and Illinois comps**
 - **One key per person**, and every tool call is logged with who ran it
@@ -13,7 +13,7 @@ Keeps a private copy of MRED listings for the Quad Cities (from MLS Grid) and le
 
 | Tool | What it does |
 |---|---|
-| `run_cma` | Full Step 1 CMA: 5–8 sold comps and 3–4 actives (radius widens first, then the time window), adjustments, value, $10k range, recommended price, confidence score with concerns, top 3 competitors |
+| `run_cma` | Full Step 1 CMA: 5–8 sold comps and 3–4 actives (radius widens first, up to 12 mi by default, then the time window; sales outside the bedroom rule are kept but flagged and listed after matching ones), adjustments, value, $10k range, recommended price, confidence score with concerns, top 3 competitors |
 | `find_sold_comps` | Closed sales near an address, best matches first |
 | `find_active_listings` | Active / coming soon / pending listings near an address |
 | `get_listing` | One listing by MLS number, including remarks and the listing/buyer agents with contact info |
@@ -66,7 +66,7 @@ When the token expires, publishing returns "GitHub rejected the publishing token
 | Setting | Default | Meaning |
 |---|---|---|
 | `ORIGINATING_SYSTEM` | `mred` | MLS Grid source |
-| `SERVICE_AREA` | `IA:Scott;IL:Rock Island;IL:Henry` | State:County pairs to keep |
+| `SERVICE_AREA` | `IA:Scott;IA:Muscatine;IA:Cedar;IA:Clinton;IL:Rock Island;IL:Henry` | State:County pairs to keep. When it changes, the next syncs re-download the history once (paced, like the field backfill) so added counties get their past listings. |
 | `SYNC_PROPERTY_TYPES` | `Residential` | Property types pulled from MLS Grid |
 | `ADMIN_AGENTS` | `pete` | Key names allowed to run `POST /admin/sync` |
 | `AI_ACCESS_ENABLED` | `true` | Set to `false` to cut off Claude's access immediately (the Listing Portal API keeps working) |

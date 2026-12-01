@@ -5,7 +5,7 @@
 //    so records MLS Grid marks MlgCanView = false arrive and are deleted locally.
 //  - One request at a time, at most 2 per second, gzip, no parentheses except around "in"/"or".
 // Only listings inside SERVICE_AREA are stored.
-import { config, normCounty, QC_CITIES } from './config.js';
+import { config, normCounty, QC_CITIES, serviceAreaKey, parseServiceArea, ORIGINAL_SERVICE_AREA } from './config.js';
 import { ensureSchema, getSyncState, saveSyncState, mapRecord, upsertRows, deleteKeys, SELECT_FIELDS, LISTING_FIELDS_VERSION,
   mapMember, mapOffice, upsertTable, deleteFromTable, AGENT_TABLE_COLS, OFFICE_TABLE_COLS } from './db.js';
 
@@ -141,7 +141,7 @@ export async function runSync(env, opts) {
     const next = json['@odata.nextLink'];
     if (!next) {
       // A fresh import already has every listing field, so no backfill is needed afterwards.
-      if (mode === 'initial') await saveSyncState(db, { mode: 'incremental', initial_completed_at: now, listing_fields_version: LISTING_FIELDS_VERSION });
+      if (mode === 'initial') await saveSyncState(db, { mode: 'incremental', initial_completed_at: now, listing_fields_version: LISTING_FIELDS_VERSION, service_area_key: serviceAreaKey(cfg.serviceArea) });
       finished = true;
       break;
     }
@@ -233,10 +233,19 @@ async function syncRoster(ctx, roster) {
  * status-change dates) get them.
  * Walks oldest to newest on its own checkpoint, a few pages per run, alongside the normal 15-minute sync.
  */
+/** Why a one-time re-download is needed, or null: new listing fields, or counties added to SERVICE_AREA. */
+export function backfillReason(st, cfg) {
+  if (st.mode !== 'incremental') return null;
+  if ((st.listing_fields_version || 1) < LISTING_FIELDS_VERSION) return 'fields';
+  const had = st.service_area_key || serviceAreaKey(parseServiceArea(ORIGINAL_SERVICE_AREA));
+  return had !== serviceAreaKey(cfg.serviceArea) ? 'service_area' : null;
+}
+
 async function backfillListings(ctx, { useSelect, useTypeFilter, dropped }) {
   const { db, cfg, now } = ctx;
   const st = await getSyncState(db);
-  if (st.mode !== 'incremental' || (st.listing_fields_version || 1) >= LISTING_FIELDS_VERSION) return { needed: false };
+  const reason = backfillReason(st, cfg);
+  if (!reason) return { needed: false };
   let checkpoint = st.backfill_high_water || null;
   let url = buildUrl(cfg, { mode: 'initial', checkpoint, useSelect, useTypeFilter, dropped });
   let pages = 0, saved = 0, error = null, done = false;
@@ -253,11 +262,11 @@ async function backfillListings(ctx, { useSelect, useTypeFilter, dropped }) {
     await saveSyncState(db, { backfill_high_water: checkpoint });
     const next = json['@odata.nextLink'];
     if (!next) {
-      await saveSyncState(db, { listing_fields_version: LISTING_FIELDS_VERSION, backfill_done_at: now, backfill_high_water: null });
+      await saveSyncState(db, { listing_fields_version: LISTING_FIELDS_VERSION, service_area_key: serviceAreaKey(cfg.serviceArea), backfill_done_at: now, backfill_high_water: null });
       done = true;
       break;
     }
     url = next;
   }
-  return { needed: true, pages, saved, done, through: checkpoint, error };
+  return { needed: true, reason, pages, saved, done, through: checkpoint, error };
 }
