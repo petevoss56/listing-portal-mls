@@ -5,7 +5,7 @@
 //  - half bath $5k; full bath $10k; garage $10k per car
 //  - finished basement $70/sf; $35/sf for homes more than 30 years old (each home's basement valued at its own rate)
 //  - 2BR subjects compare to 1–2BR; 3BR+ subjects compare to 3–5BR; bedroom value absorbed by sq ft
-//  - age: <=5 yrs old -> comps <=10 yrs old; aim within 15 yrs; age matters little past 30; never new vs 30+
+//  - age: only for new construction (subject <=5 yrs old -> comps <=10 yrs old); otherwise age is not a criterion
 //  - never cross state lines; expand radius before loosening other criteria
 //  - 3–4 active and 5–8 sold comps; output a $10k range + recommended list price; confidence + concerns; top 3 competitors
 import { miles, boxAround } from './geo.js';
@@ -46,9 +46,8 @@ export function ruleFlags(subj, c) {
   }
   if (subj.year && c.year_built) {
     const aS = yr - subj.year, aC = yr - c.year_built;
+    // Age only matters for new construction. Past 5 years old, any age can be a comp; the agent decides.
     if (aS <= 5 && aC > 10) f.push('Subject is new; comp is older');
-    else if ((aS <= 5 && aC >= 30) || (aC <= 5 && aS >= 30)) f.push('New vs. 30+ years');
-    else if (!(aS >= 30 && aC >= 30) && Math.abs(aS - aC) > 15) f.push('Age gap over 15 years');
   }
   return f;
 }
