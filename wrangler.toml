@@ -22,7 +22,7 @@ database_id = "7ea822ba-7268-45e3-8298-05773ae1eb5a"
 [vars]
 ORIGINATING_SYSTEM = "mred"
 # State:County pairs to keep. Everything else in the MRED feed is skipped.
-SERVICE_AREA = "IA:Scott;IL:Rock Island;IL:Henry"
+SERVICE_AREA = "IA:Scott;IA:Muscatine;IA:Cedar;IA:Clinton;IL:Rock Island;IL:Henry"
 # People (by key name) who may trigger a manual sync.
 ADMIN_AGENTS = "pete"
 # Set to "false" to cut off Claude's access to MLS data immediately (the Listing Portal API keeps working).

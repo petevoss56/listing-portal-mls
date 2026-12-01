@@ -4,6 +4,7 @@ import { geocode } from './geo.js';
 import { listingByMls, searchByAddress, stats, getSyncState, recentUsage, stripPrefix, agentByKey, searchAgents, agentActivity, searchByStatus, OFF_MARKET_STATUSES, LISTING_FIELDS_VERSION } from './db.js';
 import { VERSION, config } from './config.js';
 import { publishPresentation, unpublishPresentation, listPresentations } from './publish.js';
+import { backfillReason } from './sync.js';
 
 // Every response carries attribution (AI Use Addendum 3(d)) and the permitted-use reminder.
 export const ATTRIBUTION = 'Listing data from MRED (Midwest Real Estate Data), provided via MLS GRID. Each listing is courtesy of the listing office shown. Licensed to 3% Listing Co. for internal brokerage and CMA use; share only the facts needed to support a client\'s estimate of value, with that client only. Do not save this data to memory or reuse it outside this request.';
@@ -38,7 +39,7 @@ export const TOOLS = [
         exclude_mls: { type: 'array', items: { type: 'string' }, description: 'MLS numbers to leave out' },
         include_mls: { type: 'array', items: { type: 'string' }, description: 'Sold MLS numbers to force in' },
         months: { type: 'integer', description: 'Sold look-back in months (default 6; widens to 12 if too few sales)' },
-        max_radius_miles: { type: 'number', description: 'Largest search radius (default 5)' },
+        max_radius_miles: { type: 'number', description: 'Largest search radius (default 12). The radius only grows as far as needed to find enough sales.' },
         property_kind: { type: 'string', enum: ['detached', 'attached', 'any'], description: 'Default detached' },
       }),
     },
@@ -380,6 +381,10 @@ async function callToolInner(env, name, a, fetchImpl) {
         members_initial_import_done: s.member_mode === 'incremental', offices_initial_import_done: s.office_mode === 'incremental',
         listing_agent_ids: (s.listing_fields_version || 1) >= 2 ? 'complete' : s.mode === 'incremental' ? `backfilling (through ${s.backfill_high_water || 'start'})` : 'after first import',
         status_dates: (s.listing_fields_version || 1) >= LISTING_FIELDS_VERSION ? 'complete' : s.mode === 'incremental' ? `backfilling (through ${s.backfill_high_water || 'start'})` : 'after first import',
+      },
+      service_area: {
+        counties: Object.fromEntries(Object.entries(cfg.serviceArea).map(([st, set]) => [st, [...set].sort()])),
+        history: backfillReason(s, cfg) === 'service_area' ? `downloading past listings for added counties (through ${s.backfill_high_water || 'start'})` : 'complete',
       },
       map_coordinates: await coordStats(db, s), mls_fields: inventorySummary(s.field_inventory),
       recent_usage: await recentUsage(db, 10),

@@ -65,6 +65,7 @@ const MIGRATIONS = [
   'ALTER TABLE sync_state ADD COLUMN listing_fields_version INTEGER',
   'ALTER TABLE sync_state ADD COLUMN backfill_high_water TEXT',
   'ALTER TABLE sync_state ADD COLUMN backfill_done_at TEXT',
+  'ALTER TABLE sync_state ADD COLUMN service_area_key TEXT',
   'ALTER TABLE sync_state ADD COLUMN member_mode TEXT',
   'ALTER TABLE sync_state ADD COLUMN member_high_water TEXT',
   'ALTER TABLE sync_state ADD COLUMN member_error TEXT',

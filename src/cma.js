@@ -116,7 +116,7 @@ export async function candidates(db, subj, opts) {
 }
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const RADII = [0.5, 1, 1.5, 2, 3, 5];
+const RADII = [0.5, 1, 1.5, 2, 3, 5, 7.5, 10, 12];
 
 /** Full CMA: select comps (expanding radius first), adjust, value, range, confidence, competitors. */
 export async function runCma(db, subj, opts) {
@@ -125,15 +125,16 @@ export async function runCma(db, subj, opts) {
   const exclude = new Set((opts.exclude || []).map(String));
   const include = new Set((opts.include || []).map(String));
   const kind = opts.kind || 'detached';
-  const maxR = opts.maxRadius || 5;
+  const maxR = opts.maxRadius || 12; // rural subjects often need 7–12 mi to reach the next town
   const radii = RADII.filter((r) => r <= maxR);
   const baseMonths = opts.months || 6;
 
   // Sold comps: widen the radius first, then the time window.
-  // Bedroom rule is a hard filter: 2BR subjects use 1–2BR comps, 3BR+ subjects use 3–5BR comps.
-  // Ineligible comps are used only if there are too few eligible ones even at the widest search.
+  // Bedroom rule is a flag, not a filter: a comp outside the range (2BR subjects: 1–2BR; 3BR+: 3–5BR) doesn't count
+  // toward "enough sales" and is listed after the matching ones, flagged, so the agent decides whether it belongs.
   const BED = 'Bedroom count outside range';
   const eligibleOnly = (list) => list.filter((x) => !x.flags.includes(BED));
+  const matchedFirst = (list) => [...eligibleOnly(list), ...list.filter((x) => x.flags.includes(BED))];
   let sold = [], soldAll = [], soldRadius = null, soldMonths = baseMonths;
   for (const m of [baseMonths, Math.max(baseMonths, 12)]) {
     for (const r of radii) {
@@ -144,18 +145,18 @@ export async function runCma(db, subj, opts) {
     }
     if (sold.length >= RULES.sold[0]) break;
   }
-  let bedFallback = false;
-  if (sold.length < RULES.sold[0] && soldAll.length > sold.length) { sold = soldAll; bedFallback = true; }
+  sold = matchedFirst(soldAll);
+  const bedFlagged = () => soldPick.filter((x) => x.flags.includes(BED)).length;
   const forced = include.size ? (await candidates(db, subj, { statuses: SOLD, radius: maxR, months: 24, kind: 'any', overrides, exclude })).filter((x) => include.has(String(x.row.mls_number))) : [];
   const soldPick = dedupe([...forced, ...sold]).slice(0, Math.max(RULES.sold[1], forced.length));
 
   let actives = [], activeRadius = null;
   for (const r of radii) {
-    actives = eligibleOnly(await candidates(db, subj, { statuses: ACTIVE, radius: r, months: null, kind, overrides, exclude }));
+    actives = await candidates(db, subj, { statuses: ACTIVE, radius: r, months: null, kind, overrides, exclude });
     activeRadius = r;
-    if (actives.length >= RULES.active[0]) break;
+    if (eligibleOnly(actives).length >= RULES.active[0]) break;
   }
-  const activePick = actives.slice(0, RULES.active[1]);
+  const activePick = matchedFirst(actives).slice(0, RULES.active[1]);
   const pending = (await candidates(db, subj, { statuses: PENDING, radius: activeRadius || 1, months: null, kind, overrides, exclude })).slice(0, 3);
 
   // Value from sold comps, weighted toward the best matches.
@@ -180,8 +181,9 @@ export async function runCma(db, subj, opts) {
   // Confidence score and concerns.
   let conf = 95; const concerns = [];
   if (usable.length < RULES.sold[0]) { conf -= 6 * (RULES.sold[0] - usable.length); concerns.push(`Only ${usable.length} usable sold comps (target 5–8).`); }
-  if (bedFallback) { conf -= 8; concerns.push('Too few sales with an eligible bedroom count, so some comps outside the bedroom rule were used.'); }
-  if (soldRadius > 1) { conf -= soldRadius > 2 ? 15 : 8; concerns.push(`Search radius expanded to ${soldRadius} mi to find enough sales.`); }
+  const nBed = bedFlagged();
+  if (nBed) { conf -= 3 * nBed; concerns.push(`${nBed} comp${nBed > 1 ? 's have' : ' has'} a different bedroom count than the subject's range. Check ${nBed > 1 ? 'they fit' : 'it fits'} or exclude ${nBed > 1 ? 'them' : 'it'}.`); }
+  if (soldRadius > 1) { conf -= soldRadius > 5 ? 20 : soldRadius > 2 ? 15 : 8; concerns.push(`Search radius expanded to ${soldRadius} mi to find enough sales.${soldRadius > 5 ? ' Comps may be from other towns; weigh location carefully.' : ''}`); }
   if (soldMonths > baseMonths) { conf -= 8; concerns.push(`Had to look back ${soldMonths} months for sales.`); }
   const avgGross = usable.length ? usable.reduce((s, x) => s + x.a.grossPct, 0) / usable.length : 0;
   if (avgGross > 0.1) { conf -= Math.min(20, Math.round(avgGross * 60)); concerns.push(`Comps need sizable adjustments (average ${Math.round(avgGross * 100)}% of price).`); }

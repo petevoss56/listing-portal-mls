@@ -244,7 +244,9 @@ test('run_cma on 709 40th Ave: Illinois-only comps, rules applied, range and con
   assert.ok(!data.sold_comps.some((c) => /500 42nd/.test(c.address)), 'condo excluded from detached search');
   assert.ok(!data.sold_comps.some((c) => /^709 40th/.test(c.address)), 'subject excluded from its own comps');
   assert.ok(!data.sold_comps.some((c) => /^777 39th/.test(c.address)), 'IDX-only record not used for Back Office comps');
-  assert.ok(!data.sold_comps.some((c) => c.flags.includes('Bedroom count outside range')), 'bedroom rule enforced');
+  // Bedroom rule is a flag, not a filter: a mismatched comp may appear, but it is flagged and named in the concerns.
+  const bedComps = data.sold_comps.filter((c) => c.flags.includes('Bedroom count outside range'));
+  if (bedComps.length) assert.ok(data.concerns.some((x) => /different bedroom count/.test(x)), 'bedroom mismatch called out');
   const s8 = data.sold_comps.find((c) => /3916 8th/.test(c.address));
   assert.equal(s8.adjustments.basement, -11760, 'basement $35/sf for a 1962 home');
   const morton = data.sold_comps.find((c) => /3906 Morton/.test(c.address));
@@ -532,4 +534,51 @@ test('age rule: only new construction is age-checked; older homes of any age can
   const subjNew = { state: 'IL', beds: 3, year: yr - 3 };
   assert.deepEqual(ruleFlags(subjNew, { state: 'IL', beds: 3, year_built: yr - 8 }), []);
   assert.deepEqual(ruleFlags(subjNew, { state: 'IL', beds: 3, year_built: yr - 25 }), ['Subject is new; comp is older']);
+});
+
+test('rural search widens past 5 miles to reach the next town, and bedroom mismatches are kept but flagged', async () => {
+  const env = makeEnv();
+  // Small town: two sales in town (one a 2-bedroom), the rest about 7 miles away.
+  const base = [41.588, -90.776];
+  const at = (dLat, dLon) => ({ StateOrProvince: 'IA', CountyOrParish: 'Scott', City: 'Walcott', PostalCode: '52773', Latitude: base[0] + dLat, Longitude: base[1] + dLon });
+  const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+  const recs = [
+    rec(Object.assign({ StreetNumber: '224', StreetName: 'James', StreetSuffix: 'St', StandardStatus: 'Closed', ClosePrice: 222000, CloseDate: daysAgo(60), AboveGradeFinishedArea: 1326, YearBuilt: 1955 }, at(0.001, 0.002))),
+    rec(Object.assign({ StreetNumber: '146', StreetName: 'Century', StreetSuffix: 'St', StandardStatus: 'Closed', ClosePrice: 230000, CloseDate: daysAgo(5), AboveGradeFinishedArea: 1290, BedroomsTotal: 2, YearBuilt: 1957 }, at(0.004, 0.001))),
+    ...[1, 2, 3, 4, 5].map((i) => rec(Object.assign({ StreetNumber: String(100 + i), StreetName: 'Main', StreetSuffix: 'St', StandardStatus: 'Closed', ClosePrice: 180000 + i * 5000, CloseDate: daysAgo(30 * i), AboveGradeFinishedArea: 1250 + i * 20, YearBuilt: 1960 }, at(0.002 * i, 0.135)))),
+  ];
+  await runSync(env, { fetch: fakeMlsGrid(recs, 50).fetch, sleep: async () => {} });
+  const res = await mcp(env, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'run_cma', arguments: { address: '222 W James St', city: 'Walcott', state: 'IA', lat: base[0], lon: base[1], sqft_above_grade: 1300, beds: 3, baths_full: 1, year_built: 1960 } } });
+  const data = JSON.parse((await res.json()).result.content[0].text);
+  assert.ok(data.search.sold_radius_mi > 5 && data.search.sold_radius_mi <= 12, 'radius grew past 5 mi: ' + data.search.sold_radius_mi);
+  assert.ok(data.sold_comps.length >= 5);
+  const twoBed = data.sold_comps.find((c) => c.beds === 2);
+  assert.ok(twoBed, '2-bedroom sale kept');
+  assert.ok(twoBed.flags.includes('Bedroom count outside range'));
+  assert.ok(data.concerns.some((x) => /different bedroom count/.test(x)));
+  assert.ok(data.concerns.some((x) => /other towns/.test(x)));
+});
+
+test('adding counties to SERVICE_AREA triggers a one-time history download that picks up their listings', async () => {
+  const { backfillReason } = await import('../src/sync.js');
+  const recs = fixtureRecords().concat([
+    rec({ StreetNumber: '101', StreetName: 'Cedar', StreetSuffix: 'St', StandardStatus: 'Closed', ClosePrice: 175000, CloseDate: '2026-09-01', AboveGradeFinishedArea: 1200, StateOrProvince: 'IA', CountyOrParish: 'Muscatine', City: 'Wilton', Latitude: 41.589, Longitude: -91.017 }),
+  ]);
+  // A database built with the original three counties.
+  const env = makeEnv({ SERVICE_AREA: 'IA:Scott;IL:Rock Island;IL:Henry' });
+  await runSync(env, { fetch: fakeMlsGrid(recs, 50).fetch, sleep: async () => {} });
+  const wilton = () => env.DB.prepare("SELECT COUNT(*) AS n FROM listings WHERE city = 'Wilton'").first();
+  assert.equal((await wilton()).n, 0);
+  // Same database, now configured with the added counties.
+  const env2 = Object.assign({}, env, { SERVICE_AREA: 'IA:Scott;IA:Muscatine;IA:Cedar;IA:Clinton;IL:Rock Island;IL:Henry' });
+  assert.equal(backfillReason(await getSyncState(env.DB), config(env2)), 'service_area');
+  let r, runs = 0;
+  do { r = await runSync(env2, { fetch: fakeMlsGrid(recs, 50).fetch, sleep: async () => {} }); runs++; } while (!(r.backfill && r.backfill.done) && runs < 5);
+  assert.equal(r.backfill.reason, 'service_area');
+  assert.equal((await wilton()).n, 1, 'Muscatine County listing downloaded');
+  assert.equal(backfillReason(await getSyncState(env.DB), config(env2)), null, 'done once');
+  // A database that never recorded its area (pre-0.5.0) is treated as the original three counties.
+  await env.DB.prepare('UPDATE sync_state SET service_area_key = NULL WHERE id = 1').run();
+  assert.equal(backfillReason(await getSyncState(env.DB), config(env)), null);
+  assert.equal(backfillReason(await getSyncState(env.DB), config(env2)), 'service_area');
 });
