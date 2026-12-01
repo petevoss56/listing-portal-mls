@@ -521,3 +521,15 @@ test('status-change dates are requested from MLS Grid and stored', async () => {
   const st = (await callTool(env, 'sync_status', {})).data;
   assert.equal(st.agent_roster.status_dates, 'complete');
 });
+
+test('age rule: only new construction is age-checked; older homes of any age can be comps', async () => {
+  const { ruleFlags } = await import('../src/cma.js');
+  const yr = new Date().getFullYear();
+  const subjOld = { state: 'IL', beds: 3, year: yr - 100 };
+  assert.deepEqual(ruleFlags(subjOld, { state: 'IL', beds: 3, year_built: yr - 30 }), [], '100-year-old subject, 30-year-old comp');
+  assert.deepEqual(ruleFlags(subjOld, { state: 'IL', beds: 3, year_built: yr - 2 }), [], 'new comp for an old subject is the agent\'s call');
+  assert.deepEqual(ruleFlags({ state: 'IL', beds: 3, year: yr - 12 }, { state: 'IL', beds: 3, year_built: yr - 60 }), []);
+  const subjNew = { state: 'IL', beds: 3, year: yr - 3 };
+  assert.deepEqual(ruleFlags(subjNew, { state: 'IL', beds: 3, year_built: yr - 8 }), []);
+  assert.deepEqual(ruleFlags(subjNew, { state: 'IL', beds: 3, year_built: yr - 25 }), ['Subject is new; comp is older']);
+});
