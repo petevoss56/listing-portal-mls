@@ -13,7 +13,7 @@ Keeps a private copy of MRED listings for the Quad Cities (from MLS Grid) and le
 
 | Tool | What it does |
 |---|---|
-| `run_cma` | Full Step 1 CMA: 5–8 sold comps and 3–4 actives (radius widens first, up to 12 mi by default, then the time window; sales outside the bedroom rule are kept but flagged and listed after matching ones), adjustments, value, $10k range, recommended price, confidence score with concerns, top 3 competitors |
+| `run_cma` | Full Step 1 CMA: 5–8 sold comps and 3–4 actives (at each distance it looks back 6, then 12 months before widening the radius, up to 12 mi by default; sales outside the bedroom rule are kept but flagged and listed after matching ones), adjustments, value, $10k range, recommended price, confidence score with concerns, top 3 competitors |
 | `find_sold_comps` | Closed sales near an address, best matches first |
 | `find_active_listings` | Active / coming soon / pending listings near an address |
 | `get_listing` | One listing by MLS number, including remarks and the listing/buyer agents with contact info |

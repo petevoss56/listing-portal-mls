@@ -118,7 +118,7 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const RADII = [0.5, 1, 1.5, 2, 3, 5, 7.5, 10, 12];
 
-/** Full CMA: select comps (expanding radius first), adjust, value, range, confidence, competitors. */
+/** Full CMA: select comps (longer look-back first, then a wider radius), adjust, value, range, confidence, competitors. */
 export async function runCma(db, subj, opts) {
   opts = opts || {};
   const overrides = opts.overrides || {};
@@ -129,15 +129,16 @@ export async function runCma(db, subj, opts) {
   const radii = RADII.filter((r) => r <= maxR);
   const baseMonths = opts.months || 6;
 
-  // Sold comps: widen the radius first, then the time window.
+  // Sold comps: at each distance, look back further in time first (6, then 12 months); only then widen the radius.
   // Bedroom rule is a flag, not a filter: a comp outside the range (2BR subjects: 1–2BR; 3BR+: 3–5BR) doesn't count
   // toward "enough sales" and is listed after the matching ones, flagged, so the agent decides whether it belongs.
   const BED = 'Bedroom count outside range';
   const eligibleOnly = (list) => list.filter((x) => !x.flags.includes(BED));
   const matchedFirst = (list) => [...eligibleOnly(list), ...list.filter((x) => x.flags.includes(BED))];
   let sold = [], soldAll = [], soldRadius = null, soldMonths = baseMonths;
-  for (const m of [baseMonths, Math.max(baseMonths, 12)]) {
-    for (const r of radii) {
+  const windows = [...new Set([baseMonths, Math.max(baseMonths, 12)])];
+  for (const r of radii) {
+    for (const m of windows) {
       soldAll = (await candidates(db, subj, { statuses: SOLD, radius: r, months: m, kind, overrides, exclude })).filter((x) => !x.flags.includes('Crosses state line'));
       sold = eligibleOnly(soldAll);
       soldRadius = r; soldMonths = m;
