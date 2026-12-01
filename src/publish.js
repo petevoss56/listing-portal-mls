@@ -6,7 +6,7 @@
 // PRESENTATIONS_MAX_DAYS are removed by a daily cleanup (MLS GRID license: client pages are temporary).
 
 // File names come from the Portal: address words + "-" + a 6-character random code, e.g. 709-40th-ave-east-moline-6uejjz.html
-export const PRESENTATION_FILE_RE = /^(?:[a-z0-9]+-){1,12}[a-z2-9]{6}\.html$/;
+export const PRESENTATION_FILE_RE = /^(?:[a-z0-9]+-){1,30}[a-z2-9]{6}\.html$/;
 export const MAX_PRESENTATION_BYTES = 5 * 1024 * 1024;
 
 export const PRESENTATION_SCHEMA = `CREATE TABLE IF NOT EXISTS presentations (
