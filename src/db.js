@@ -1,6 +1,9 @@
 // Database (Cloudflare D1 / SQLite): schema, record mapping, reads and writes.
 
+import { PRESENTATION_SCHEMA } from './publish.js';
+
 const SCHEMA = [
+  PRESENTATION_SCHEMA,
   `CREATE TABLE IF NOT EXISTS listings (
     listing_key TEXT PRIMARY KEY, mls_number TEXT, status TEXT, property_type TEXT, property_subtype TEXT,
     address TEXT, street_number TEXT, street_name TEXT, unit TEXT, city TEXT, state TEXT, zip TEXT, county TEXT,

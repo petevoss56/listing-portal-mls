@@ -3,6 +3,7 @@ import { runCma, candidates, compSqft } from './cma.js';
 import { geocode } from './geo.js';
 import { listingByMls, searchByAddress, stats, getSyncState, recentUsage, stripPrefix, agentByKey, searchAgents, agentActivity, searchByStatus, OFF_MARKET_STATUSES, LISTING_FIELDS_VERSION } from './db.js';
 import { VERSION, config } from './config.js';
+import { publishPresentation, unpublishPresentation, listPresentations } from './publish.js';
 
 // Every response carries attribution (AI Use Addendum 3(d)) and the permitted-use reminder.
 export const ATTRIBUTION = 'Listing data from MRED (Midwest Real Estate Data), provided via MLS GRID. Each listing is courtesy of the listing office shown. Licensed to 3% Listing Co. for internal brokerage and CMA use; share only the facts needed to support a client\'s estimate of value, with that client only. Do not save this data to memory or reuse it outside this request.';
@@ -126,6 +127,32 @@ export const TOOLS = [
     },
   },
   {
+    name: 'publish_presentation',
+    title: 'Publish a client listing presentation',
+    description: 'Puts a client listing presentation built in the Listing Portal on the client-link site (present.listforthree.com) and returns its link. Give the file name and the full HTML page exactly as the Portal built them. Publishing again with the same file name updates the page. Pages are removed automatically after 90 days. Only publish a presentation for the client it was prepared for.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filename: { type: 'string', description: 'File name from the Portal, e.g. 709-40th-ave-east-moline-6uejjz.html' },
+        html: { type: 'string', description: 'The complete presentation page built by the Portal' },
+        address: { type: 'string', description: 'Subject address, for the publishing log' },
+      },
+      required: ['filename', 'html'],
+    },
+  },
+  {
+    name: 'unpublish_presentation',
+    title: 'Remove a client listing presentation',
+    description: 'Takes a published client presentation off the client-link site. Only the agent who published it, or the broker, can remove it.',
+    inputSchema: { type: 'object', properties: { filename: { type: 'string' } }, required: ['filename'] },
+  },
+  {
+    name: 'list_presentations',
+    title: 'List published client presentations',
+    description: "Lists the client presentations you have published that are still live, with their links and removal dates. The broker can pass all=true to see every agent's.",
+    inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } },
+  },
+  {
     name: 'sync_status',
     title: 'MLS data status',
     description: 'How current the MLS copy is: last sync, record counts by state and status, and recent usage.',
@@ -214,10 +241,14 @@ export function usageSummary(name, a) {
   if (name === 'find_listings_by_status') {
     return [(a.statuses || []).join('/'), [...(a.cities || []), ...(a.zips || [])].join(', '), a.min_price ? `>= $${a.min_price}` : '', a.min_dom ? `${a.min_dom}+ DOM` : '', a.offset ? `offset ${a.offset}` : ''].filter(Boolean).join(' | ');
   }
+  if (name === 'publish_presentation' || name === 'unpublish_presentation') return a.filename || '';
   return a.address || a.mls_number || a.name || a.mls_id || a.office || '';
 }
 
-export async function callTool(env, name, a, fetchImpl) {
+const PUBLISH_TOOLS = { publish_presentation: publishPresentation, unpublish_presentation: unpublishPresentation, list_presentations: listPresentations };
+
+export async function callTool(env, name, a, fetchImpl, agent) {
+  if (PUBLISH_TOOLS[name]) return PUBLISH_TOOLS[name](env, a || {}, agent || 'unknown', fetchImpl); // no MLS data, so no MLS attribution
   const out = await callToolInner(env, name, a || {}, fetchImpl);
   return out && typeof out === 'object' && !out.error ? Object.assign({ source: ATTRIBUTION }, out) : out;
 }

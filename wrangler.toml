@@ -6,9 +6,10 @@ compatibility_date = "2025-09-01"
 [limits]
 cpu_ms = 300000
 
-# Pull MLS changes every 15 minutes; fill in missing map coordinates 5 minutes after each.
+# Pull MLS changes every 15 minutes; fill in missing map coordinates 5 minutes after each;
+# remove expired client presentations once a day (8:41 UTC).
 [triggers]
-crons = ["*/15 * * * *", "5,20,35,50 * * * *"]
+crons = ["*/15 * * * *", "5,20,35,50 * * * *", "41 8 * * *"]
 
 [observability]
 enabled = true
@@ -45,7 +46,14 @@ SYNC_MAX_PAGES = "10"
 INITIAL_IMPORT_MAX_PAGES = "300"
 # If MLS Grid rejects our slimmed-down request, retry with bigger full-record requests? Off by default to stay well under data caps.
 ALLOW_LARGER_REQUESTS = "false"
+# Client listing presentations (publish_presentation): the GitHub repo GitHub Pages serves, its public address,
+# and how many days a presentation stays live after it was last published.
+PRESENTATIONS_REPO = "petevoss56/listforthree-presentations"
+PRESENTATIONS_BRANCH = "main"
+PRESENTATIONS_BASE_URL = "https://present.listforthree.com"
+PRESENTATIONS_MAX_DAYS = "90"
 
 # Secrets — set these in the Cloudflare dashboard (Settings > Variables and Secrets), never in this file:
 #   MLSGRID_TOKEN   your MLS Grid access token
 #   CONNECTOR_KEYS  name:key pairs, e.g. pete:<long random key>,chris:<long random key>
+#   GITHUB_TOKEN    fine-grained GitHub token, Contents: Read and write on PRESENTATIONS_REPO only
