@@ -46,6 +46,9 @@ SYNC_MAX_PAGES = "10"
 INITIAL_IMPORT_MAX_PAGES = "300"
 # If MLS Grid rejects our slimmed-down request, retry with bigger full-record requests? Off by default to stay well under data caps.
 ALLOW_LARGER_REQUESTS = "false"
+# Agent Sales Tracker (sales_rankings): office names that don't group into the right company on their own.
+# "part of the office name=Company" pairs separated by semicolons, any case, e.g. "keller williams=Keller Williams;kw =Keller Williams".
+COMPANY_ALIASES = ""
 # Client listing presentations (publish_presentation): the GitHub repo GitHub Pages serves, its public address,
 # and how many days a presentation stays live after it was last published.
 PRESENTATIONS_REPO = "petevoss56/listforthree-presentations"

@@ -11,6 +11,7 @@ const INSTRUCTIONS = 'MRED MLS data for the 3% Listing Co. service area (Quad Ci
   'the facts needed to support that client\'s estimate of value. The MLS does not record condition, so ask the agent for condition grades when they matter. ' +
   'Use find_agent (or get_listing for a specific listing) to look up an agent\'s contact info and local activity; agent contact info is for 3% Listing Co. in-house use only. ' +
   'Use find_listings_by_status for prospecting lists (expired, canceled, stale listings) by city, price and date; these lists are for in-house prospecting only. ' +
+  'Use sales_rankings for agent, office or company production rankings (closed volume and units, both sides); rankings are for 3% Listing Co. in-house use only. ' +
   'Use publish_presentation only with a page the Listing Portal built, for the client it was prepared for; use list_presentations and unpublish_presentation to manage live client links.';
 
 const rpc = (id, result) => ({ jsonrpc: '2.0', id, result });

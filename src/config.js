@@ -2,7 +2,7 @@
 //   MLSGRID_TOKEN   (secret)  MLS Grid access token for the Broker Back Office subscription
 //   CONNECTOR_KEYS  (secret)  comma-separated "name:key" pairs, one per person, e.g. "pete:abc123,chris:def456"
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 export const DEFAULT_SERVICE_AREA = 'IA:Scott;IA:Muscatine;IA:Cedar;IA:Clinton;IL:Rock Island;IL:Henry';
 // The service area every database had before service-area tracking existed (0.5.0).
 export const ORIGINAL_SERVICE_AREA = 'IA:Scott;IL:Rock Island;IL:Henry';

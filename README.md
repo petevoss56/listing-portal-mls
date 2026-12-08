@@ -20,6 +20,7 @@ Keeps a private copy of MRED listings for the Quad Cities (from MLS Grid) and le
 | `search_listings_by_address` | Past and current MLS records for an address |
 | `find_agent` | Agent contact info (email, phones, office) by name, MLS ID or office, plus their last-12-month activity in the service area. In-house use only. |
 | `find_listings_by_status` | Prospecting lists: listings in chosen cities or ZIP codes by status (expired, canceled, withdrawn, stale actives, ...), filtered by price, the date the listing reached its status, days on market and price cuts. Expired/canceled listings whose address has since been relisted or sold are left out. 25 per page, up to `STATUS_SEARCH_MAX_TOTAL` per search. In-house use only. |
+| `sales_rankings` | Agent Sales Tracker: ranks agents, offices or companies by closed volume or units for a year or date range, both sides counted, filterable by city, ZIP, county, state, price and property type. In-house use only. |
 | `publish_presentation` | Puts a client listing presentation built in the Listing Portal on the client-link site (`present.listforthree.com`) and returns its link. Publishing the same file name again updates it. |
 | `unpublish_presentation` | Takes a client presentation off the site. Only the agent who published it, or an admin (broker), can. |
 | `list_presentations` | Your live client presentations with links and removal dates (`all=true` shows every agent's, admins only) |
@@ -76,6 +77,7 @@ When the token expires, publishing returns "GitHub rejected the publishing token
 | `SYNC_PAGE_SIZE` / `SYNC_MAX_PAGES` | `5000` / `10` | Records per request / requests per 15-minute run (at most 40 requests an hour) |
 | `INITIAL_IMPORT_MAX_PAGES` | `10` | Requests per run during the first import only. Raise to `300` while MLS Grid has granted a grace period; afterwards runs drop back to `SYNC_MAX_PAGES` automatically. |
 | `ALLOW_LARGER_REQUESTS` | `false` | Whether to retry with bigger full-record downloads if MLS Grid rejects the slim request |
+| `COMPANY_ALIASES` | (empty) | Agent Sales Tracker: `part of office name=Company` pairs, separated by `;`, for offices that don't group into the right company on their own |
 | `PRESENTATIONS_REPO` / `PRESENTATIONS_BRANCH` | `petevoss56/listforthree-presentations` / `main` | GitHub repo and branch that GitHub Pages serves the client presentations from |
 | `PRESENTATIONS_BASE_URL` | `https://present.listforthree.com` | Public address of that site; links are `<base>/<file name without .html>` |
 | `PRESENTATIONS_MAX_DAYS` | `90` | Days a presentation stays live after it was last published; a daily cleanup (8:41 UTC) removes older ones |
@@ -94,6 +96,16 @@ When the token expires, publishing returns "GitHub rejected the publishing token
 - **Relisted or sold:** an expired, canceled, withdrawn or held listing is left out when the same address has a newer active, pending or closed listing. Pass `include_relisted: true` to keep them.
 - **Canceled is not the same as expired.** A canceled or withdrawn listing can still be under a listing agreement with the listing brokerage, so results include a reminder to confirm the agreement has ended before contacting the owner.
 - **Caps:** 25 results per page, and paging stops at `STATUS_SEARCH_MAX_TOTAL` (200) per search, so the feed can't be copied through the tool. A city or ZIP is required.
+
+## Agent Sales Tracker (`sales_rankings`)
+
+- **Both sides count.** The listing side is credited to the listing agent and listing office, the buyer side to the buyer's agent and buyer's office. An agent on both sides of a sale gets both, so a full ranking adds up to twice the market volume.
+- **Volume** is the close price for each side credited; **units** are sides.
+- **Co-agents:** a side with a co-agent is split 50/50 between them by default (`co_agent_credit: "full"` gives each the whole side). Offices and companies always get the whole side through the primary agent's office, since MRED doesn't send a co-agent's office.
+- **Companies** combine branch offices and teams under one brand by office name: city names at the end are dropped ("Ruhl&Ruhl REALTORS Moline" → Ruhl&Ruhl REALTORS), a team's brokerage after " - " is used ("QC Reserve - Real Broker, LLC" → Real Broker), and LLC/Inc. are ignored. Each company lists the offices it combined. Fix any that group wrong with `COMPANY_ALIASES` in `wrangler.toml`, e.g. `"kw 1advantage=Keller Williams;keller williams=Keller Williams"`.
+- **Left out:** non-member / non-MLS entries, sales without a close price, and records not licensed for Back Office use. Sales with no buyer's agent recorded are counted in the market total, but that buyer side is credited to no one.
+- The agent's office shown is their current office in the MLS roster.
+- Only stored service-area listings (residential) are counted.
 
 ## How the valuation works
 

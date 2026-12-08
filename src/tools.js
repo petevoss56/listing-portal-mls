@@ -5,6 +5,7 @@ import { listingByMls, searchByAddress, stats, getSyncState, recentUsage, stripP
 import { VERSION, config } from './config.js';
 import { publishPresentation, unpublishPresentation, listPresentations } from './publish.js';
 import { backfillReason } from './sync.js';
+import { salesRankings, parseAliases, GROUPS } from './rankings.js';
 
 // Every response carries attribution (AI Use Addendum 3(d)) and the permitted-use reminder.
 export const ATTRIBUTION = 'Listing data from MRED (Midwest Real Estate Data), provided via MLS GRID. Each listing is courtesy of the listing office shown. Licensed to 3% Listing Co. for internal brokerage and CMA use; share only the facts needed to support a client\'s estimate of value, with that client only. Do not save this data to memory or reuse it outside this request.';
@@ -128,6 +129,34 @@ export const TOOLS = [
     },
   },
   {
+    name: 'sales_rankings',
+    title: 'Agent Sales Tracker: production rankings',
+    description: 'Ranks agents, offices or companies (brokerage brands, with their branch offices combined) by closed sales volume or units in the service area, for a year or any close-date range. ' +
+      'Counts both sides of every sale: the listing side goes to the listing agent and office, the buyer side to the buyer\'s agent and office; an agent on both sides gets both. ' +
+      'A side with a co-agent is split 50/50 by default. Filter by cities, ZIPs, counties, state, price and property type, or count only listing or buyer sides. ' +
+      'Returns the ranked list (up to 100) plus market totals. In-house use only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        group_by: { type: 'string', enum: ['agent', 'office', 'company'], description: 'Default agent. company combines a brokerage\'s branch offices and teams.' },
+        year: { type: 'integer', description: 'Calendar year of the close date, e.g. 2026 (default: this year). Ignored when close_since is given.' },
+        close_since: { type: 'string', description: 'Earliest close date, YYYY-MM-DD' },
+        close_until: { type: 'string', description: 'Latest close date, YYYY-MM-DD (default today, or Dec 31 of year)' },
+        cities: { type: 'array', items: { type: 'string' }, description: 'Only sales in these cities, e.g. ["Davenport","Bettendorf","Moline"]' },
+        zips: { type: 'array', items: { type: 'string' } },
+        counties: { type: 'array', items: { type: 'string' }, description: 'Only sales in these counties, e.g. ["Scott","Rock Island"]. Default: the whole service area.' },
+        state: { type: 'string', enum: ['IA', 'IL'] },
+        min_price: { type: 'number', description: 'Lowest close price' },
+        max_price: { type: 'number', description: 'Highest close price' },
+        property_kind: { type: 'string', enum: ['detached', 'attached', 'any'], description: 'Default any' },
+        sides: { type: 'string', enum: ['both', 'list', 'buyer'], description: 'Default both' },
+        co_agent_credit: { type: 'string', enum: ['split', 'full'], description: 'How a side with a co-agent is credited to agents: split 50/50 (default) or full to each' },
+        sort_by: { type: 'string', enum: ['volume', 'units'], description: 'Default volume' },
+        limit: { type: 'integer', description: 'How many to return (default 25, max 100)' },
+      },
+    },
+  },
+  {
     name: 'publish_presentation',
     title: 'Publish a client listing presentation',
     description: 'Puts a client listing presentation built in the Listing Portal on the client-link site (present.listforthree.com) and returns its link. Give the file name and the full HTML page exactly as the Portal built them. Publishing again with the same file name updates the page. Pages are removed automatically after 90 days. Only publish a presentation for the client it was prepared for.',
@@ -243,6 +272,7 @@ export function usageSummary(name, a) {
     return [(a.statuses || []).join('/'), [...(a.cities || []), ...(a.zips || [])].join(', '), a.min_price ? `>= $${a.min_price}` : '', a.min_dom ? `${a.min_dom}+ DOM` : '', a.offset ? `offset ${a.offset}` : ''].filter(Boolean).join(' | ');
   }
   if (name === 'publish_presentation' || name === 'unpublish_presentation') return a.filename || '';
+  if (name === 'sales_rankings') return [a.group_by || 'agent', a.close_since ? `${a.close_since}..${a.close_until || ''}` : a.year || 'this year', [...(a.cities || []), ...(a.counties || []), ...(a.zips || [])].join(', '), a.sides && a.sides !== 'both' ? a.sides + ' side' : ''].filter(Boolean).join(' | ');
   return a.address || a.mls_number || a.name || a.mls_id || a.office || '';
 }
 
@@ -368,6 +398,40 @@ async function callToolInner(env, name, a, fetchImpl) {
       })),
       notes,
     };
+  }
+  if (name === 'sales_rankings') {
+    const group = a.group_by || 'agent';
+    if (!GROUPS.includes(group)) return { error: 'group_by must be agent, office or company.' };
+    const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+    if (a.close_since && !isDate(a.close_since)) return { error: 'close_since must be YYYY-MM-DD.' };
+    if (a.close_until && !isDate(a.close_until)) return { error: 'close_until must be YYYY-MM-DD.' };
+    const today = new Date().toISOString().slice(0, 10);
+    const year = Number(a.year) || Number(today.slice(0, 4));
+    const since = a.close_since || `${year}-01-01`;
+    const until = a.close_until || (a.close_since ? today : `${year}-12-31`);
+    if (since > until) return { error: 'The start date is after the end date.' };
+    const sides = ['list', 'buyer'].includes(a.sides) ? a.sides : 'both';
+    const limit = Math.max(1, Math.min(Number(a.limit) || 25, 100));
+    const r = await salesRankings(db, {
+      group, since, until, cities: (a.cities || []).filter(Boolean), zips: (a.zips || []).filter(Boolean), counties: (a.counties || []).filter(Boolean),
+      state: a.state ? String(a.state).toUpperCase() : null, minPrice: a.min_price != null ? Number(a.min_price) : null, maxPrice: a.max_price != null ? Number(a.max_price) : null,
+      kind: a.property_kind || 'any', sides, coAgentCredit: a.co_agent_credit === 'full' ? 'full' : 'split', sortBy: a.sort_by === 'units' ? 'units' : 'volume',
+      limit, aliases: parseAliases(env.COMPANY_ALIASES),
+    });
+    const notes = [
+      `Closed ${since} to ${until > today ? today : until}${until > today ? ' (year to date)' : ''}. Volume is close price per side credited; units are sides.`,
+      sides === 'both' ? 'Both sides counted: an agent or company on both sides of a sale gets credit for each, so rankings add up to twice the market volume.' : `Only ${sides === 'list' ? 'listing' : "buyer's"} sides counted.`,
+    ];
+    if (group === 'agent') notes.push(a.co_agent_credit === 'full' ? 'Co-agents get full credit for a shared side.' : 'A side shared with a co-agent is split 50/50, so units can end in .5.');
+    else notes.push('Offices and companies get the whole side through the primary agent\'s office on the listing.');
+    if (group === 'agent') notes.push('Office shown is the agent\'s current office in the MLS roster.');
+    if (group === 'company') notes.push('Companies combine branch offices and teams under one brand, matched by office name; offices_included shows what was combined.');
+    if (r.excluded_non_members) notes.push('Non-MLS / non-member entries (e.g. "Non-Member") are left out of the ranking.');
+    if (r.market.sales_without_buyer_agent) notes.push(`${r.market.sales_without_buyer_agent} sales have no buyer's agent recorded (often unrepresented buyers); those buyer sides are not credited to anyone.`);
+    notes.push('Counts only stored service-area listings (residential, MRED via MLS GRID).');
+    return Object.assign({
+      search: { group_by: group, close_since: since, close_until: until, cities: a.cities || [], zips: a.zips || [], counties: a.counties || [], state: a.state || null, min_price: a.min_price ?? null, max_price: a.max_price ?? null, property_kind: a.property_kind || 'any', sides, sort_by: a.sort_by === 'units' ? 'units' : 'volume' },
+    }, r, { notes });
   }
   if (name === 'sync_status') {
     const s = await getSyncState(db);
