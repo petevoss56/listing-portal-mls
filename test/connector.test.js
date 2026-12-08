@@ -218,7 +218,7 @@ test('MCP: initialize, tools/list and notifications behave per protocol', async 
   assert.equal(note.status, 202);
   const list = await (await mcp(env, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
   const names = list.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['run_cma', 'find_sold_comps', 'find_active_listings', 'get_listing', 'search_listings_by_address', 'find_agent', 'find_listings_by_status', 'publish_presentation', 'unpublish_presentation', 'list_presentations', 'sync_status']);
+  assert.deepEqual(names, ['run_cma', 'find_sold_comps', 'find_active_listings', 'get_listing', 'search_listings_by_address', 'find_agent', 'find_listings_by_status', 'sales_rankings', 'publish_presentation', 'unpublish_presentation', 'list_presentations', 'sync_status']);
   const unknown = await (await mcp(env, { jsonrpc: '2.0', id: 3, method: 'nope' })).json();
   assert.equal(unknown.error.code, -32601);
   const get = await worker.fetch(new Request('https://x.test/mcp', { headers: { Authorization: 'Bearer pete-key-0123456789abcdef' } }), env);
